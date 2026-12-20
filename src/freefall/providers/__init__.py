@@ -32,6 +32,7 @@ VENDORS: dict[str, str] = {
     "vllm": "openai_compatible",
     "chatgpt": "chatgpt",
     "codex": "chatgpt",
+    "opencode": "opencode",
     "fake": "fake",
 }
 

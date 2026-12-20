@@ -63,7 +63,13 @@ class ProviderError(RuntimeError):
     configured keys and token shapes (`freefall.redact`) as a backstop;
     adapters should still never put a key in it."""
 
-    def __init__(self, *args: object, status: int | None = None, retry_after: float | None = None) -> None:
+    def __init__(
+        self,
+        *args: object,
+        status: int | None = None,
+        retry_after: float | None = None,
+        no_retry: bool = False,
+    ) -> None:
         from ..redact import redact
 
         super().__init__(*(redact(a) if isinstance(a, str) else a for a in args))
@@ -71,6 +77,9 @@ class ProviderError(RuntimeError):
         # seconds, when there was one (blip_delay and next_step read them).
         self.status = status
         self.retry_after = retry_after
+        # Set for failures that will not clear in a few seconds (an exhausted
+        # hosted free quota, for one): the brain skips its one blip retry.
+        self.no_retry = no_retry
 
 
 # A model blip: the server was busy or failed, or the connection did. Planning
@@ -123,6 +132,8 @@ def blip_delay(exc: BaseException) -> float | None:
     """Seconds to wait before planning the turn once more, or None when the
     failure is not a blip. Retry-After is honoured up to BLIP_MAX_WAIT_S."""
     for e in _chain(exc):
+        if getattr(e, "no_retry", False):
+            return None
         if _status(e) in BLIP_STATUS:
             wait = getattr(e, "retry_after", None)
             return min(BLIP_MAX_WAIT_S, wait) if wait is not None else BLIP_WAIT_S
@@ -138,6 +149,9 @@ def next_step(exc: BaseException) -> str | None:
         if status in (401, 403):
             return "Re-enter the key in Settings > Models (or check the key variable for the command line)."
         if status == 429:
+            wait = getattr(e, "retry_after", None)
+            if isinstance(wait, (int, float)) and wait > 120:
+                return "Wait for the limit to reset or pick another model."
             return "Wait a minute or pick another model."
         if status in BLIP_STATUS:
             return "Try again in a minute or pick another model."
@@ -170,6 +184,7 @@ class StreamTiming:
     done_at: float | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    cost_usd: float | None = None  # when the provider reports a cost
     # The reply stopped at the output token limit (max_tokens): its last
     # line may be cut in the middle, so the loop does not run it.
     truncated: bool = False

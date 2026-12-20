@@ -40,6 +40,7 @@ fn company(vendor: &str) -> Option<&'static str> {
         "vercel" => "Vercel",
         "groq" => "Groq",
         "jev" | "typesafe" => "TypeSafe",
+        "opencode" => "OpenCode",
         _ => return None,
     })
 }
@@ -292,6 +293,10 @@ mod tests {
         );
         assert_eq!(recipient("jev", &none).as_deref(), Some("TypeSafe"));
         assert_eq!(recipient("groq:whisper-large-v3", &none).as_deref(), Some("Groq"));
+        assert_eq!(
+            recipient("opencode:opencode/deepseek-v4.1-flash-free", &none).as_deref(),
+            Some("OpenCode")
+        );
         assert_eq!(recipient("whisper-local", &none), None);
         for local in ["parakeet:v3", "canary:180m-flash", "whisper:small", "off"] {
             assert_eq!(recipient(local, &none), None, "{local}");

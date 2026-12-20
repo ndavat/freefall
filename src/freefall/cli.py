@@ -129,6 +129,7 @@ def _key_vendor(spec: str) -> str | None:
         "whisper-local",
         "chatgpt",
         "codex",
+        "opencode",
         "parakeet",
         "canary",
         "whisper",
@@ -569,19 +570,27 @@ def _model_fixes(
 ) -> None:
     vendor, _ = split_spec(cfg.provider)
     usable = bool(key_vendors) or bool(local_up)
-    if not usable and sys.platform == "win32":
+    opencode_missing = vendor == "opencode" and "opencode" not in local_up
+    if not usable and not opencode_missing and sys.platform == "win32":
         fixes.append(
-            "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell or start Ollama. "
+            "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell, start Ollama, or install "
+            "OpenCode and use --provider opencode:opencode/<free-model>. "
             "For an offline demo run freefall run --provider fake:demo --text hi"
         )
-    elif not usable:
+    elif not usable and not opencode_missing:
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
-            "export OPENROUTER_API_KEY=... (one key, many models), start Ollama (ollama serve), or "
-            "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:. "
-            "Using the app instead? Paste the key in Freefall.app > Settings > Models; the app hands it "
-            "only to the brain it starts, not to this terminal. To try it with no model at all: "
-            "freefall run --provider fake:demo --text hi"
+            "export OPENROUTER_API_KEY=... (one key, many models), start Ollama (ollama serve), install "
+            "OpenCode and use --provider opencode:opencode/<free-model>, or use your ChatGPT plan: install "
+            "the Codex CLI, run codex login, then --provider chatgpt:. Using the app instead? Paste the key "
+            "in Freefall.app > Settings > Models; the app hands it only to the brain it starts, not to this "
+            "terminal. To try it with no model at all: freefall run --provider fake:demo --text hi"
+        )
+    elif opencode_missing:
+        fixes.append(
+            f"The configured model {cfg.provider} needs the OpenCode CLI, which was not found. Install OpenCode, "
+            "or set opencode_bin / FREEFALL_OPENCODE_BIN to its path. Then use the free-model provider with "
+            "--provider opencode:opencode/<free-model>."
         )
     elif not _vendor_has_key(cfg, cfg.provider):
         # The key's vendor, not the spec's: claude:... and openai-responses:...
@@ -745,6 +754,30 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     return line, fix
 
 
+def opencode_plan_check(cfg: Config, find=None, version=None) -> tuple[str, str | None]:
+    """(status line, fix or None) for the OpenCode CLI provider. Runs only
+    `opencode --version`: no model is called and no credential file is read."""
+    from .providers import opencode
+
+    path = (find or opencode.find_opencode)(cfg)
+    selected = split_spec(cfg.provider)[0] == "opencode"
+    if not path:
+        return (
+            "OpenCode CLI not found (optional: lets Freefall use OpenCode free models, "
+            "provider opencode:opencode/<free-model>)",
+            opencode.INSTALL_HINT if selected else None,
+        )
+    ver = (version or opencode.cli_version)(path, cfg)
+    if ver == "version unknown":
+        line = f"OpenCode CLI at {path}, version check failed"
+        fix = f"The OpenCode provider is selected but `opencode --version` did not answer. {opencode.INSTALL_HINT}"
+        return line, fix if selected else None
+    line = f"OpenCode CLI at {path}, {ver}" + (
+        "; selected" if selected else "; use it with --provider opencode:opencode/<free-model>"
+    )
+    return line, None
+
+
 def agent_accounts_check(detect=None) -> list[str]:
     """`codex login status`, `claude auth status` and `agy login --status`, at
     once, each with a deadline; categories only, no credential file opened."""
@@ -844,6 +877,8 @@ def cmd_doctor(args) -> int:
     print_report(f"Voice (speech-to-text): {voice_line}", rest="  ")
     plan_line, plan_fix = chatgpt_plan_check(cfg)
     print_report(f"ChatGPT plan: {plan_line}", rest="  ")
+    opencode_line, opencode_fix = opencode_plan_check(cfg)
+    print_report(f"OpenCode: {opencode_line}", rest="  ")
     print_report("Agent CLIs signed in on this Mac (their own status command only):")
     for line in agent_accounts_check():
         print_report(line, first="  ", rest="    ")
@@ -851,6 +886,8 @@ def cmd_doctor(args) -> int:
     up = _local_up(local)
     if "signed in with ChatGPT" in plan_line:
         up.add("chatgpt")  # the user's ChatGPT plan is a usable model with no key
+    if opencode_line.startswith("OpenCode CLI at ") and "version check failed" not in opencode_line:
+        up.add("opencode")  # OpenCode's free models need no Freefall API key
     fixes = app_fixes + doctor_fixes(perms, keys, up, cfg, _host_app(), selection, app_installed=has_app)
     if has_app:
         # Not fixes: turning these on helps only `freefall run` in this terminal, never Freefall.app.
@@ -864,6 +901,8 @@ def cmd_doctor(args) -> int:
         fixes.append(voice_fix)
     if plan_fix:
         fixes.append(plan_fix)
+    if opencode_fix:
+        fixes.append(opencode_fix)
     for note in doctor_notes(cfg):
         print()
         print_report(f"Note: {note}", rest="  ")

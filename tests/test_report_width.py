@@ -32,7 +32,7 @@ def doctor(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(cli, "_local_servers", AsyncMock(return_value=[]))
     monkeypatch.setattr(cli, "_port_open", lambda *args: False)
     monkeypatch.setattr(cli, "app_selection", lambda: (None, None))
-    for check in ("pointer_check", "voice_check", "chatgpt_plan_check"):
+    for check in ("pointer_check", "voice_check", "chatgpt_plan_check", "opencode_plan_check"):
         monkeypatch.setattr(cli, check, lambda cfg: ("off", None))
     monkeypatch.setattr(cli, "agent_accounts_check", lambda: [])
     monkeypatch.setattr(cli, "doctor_notes", lambda cfg: [])

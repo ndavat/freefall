@@ -458,6 +458,7 @@ def test_doctor_lists_the_vercel_key_by_name_only(monkeypatch, capsys):
     monkeypatch.setattr(cli, "pointer_check", lambda cfg: ("off", None))
     monkeypatch.setattr(cli, "voice_check", lambda cfg: ("fake", None))
     monkeypatch.setattr(cli, "chatgpt_plan_check", lambda cfg: ("none", None))
+    monkeypatch.setattr(cli, "opencode_plan_check", lambda cfg: ("none", None))
     monkeypatch.setattr(cli, "agent_accounts_check", lambda: [])  # no real CLI runs
     monkeypatch.setattr(cli, "load_config", lambda *a, **k: Config(provider="vercel:openai/gpt-6-luna"))
     assert main(["doctor"]) == 0

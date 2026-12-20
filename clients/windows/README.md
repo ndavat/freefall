@@ -33,6 +33,78 @@ is done, when you stopped it with Esc twice, or when there was no `--text`
 first or the run failed (no brain, for one), with the reason on stderr; 2 for bad arguments, including a blank
 `--text`. The Linux client (`freefall-linux`) shares this runner.
 
+## Use OpenCode free models on Windows
+
+Freefall can plan with the `opencode` CLI you installed and signed in with,
+without a Freefall API key. OpenCode's free models are hosted: OpenCode
+receives the prompt, screen text and screenshots, and the client names it as
+OpenCode before the first frame. The safety checker stays offline with
+`--decider local`.
+
+Install OpenCode for Windows from <https://opencode.ai> yourself (Freefall
+never installs or updates it), and run `opencode auth login` if OpenCode asks
+you to sign in. `opencode` must be on the PATH the client and brain see (an npm
+global install is usually under `%APPDATA%\npm`), or set an absolute path in
+`opencode_bin` / `FREEFALL_OPENCODE_BIN`. Pick an image-capable model:
+`opencode:opencode/nemotron-3.5-super-vl-free` and
+`opencode:opencode/deepseek-v4.1-flash-free` accept images (checked against
+OpenCode v2.6.5); text-only free models cannot read screenshots. Free quotas
+still apply: a 429 "Free usage limit reached" error reports how long to wait
+and to switch models, and Freefall does not retry it. `freefall doctor` reports
+the OpenCode CLI path and version, and does not ask for a provider API key.
+
+### Source brain with the installed client
+
+This is the quickest way to try the modified brain without rebuilding the Rust
+client. Check a dry run first:
+
+```powershell
+.venv\Scripts\freefall.exe run --dry-run --decider local `
+  --provider opencode:opencode/nemotron-3.5-super-vl-free --text "Open Notepad and type hello"
+```
+
+Then start the source brain and connect the installed Windows client to it in
+another terminal:
+
+```powershell
+.venv\Scripts\freefall.exe serve --decider local --port 8765 `
+  --provider opencode:opencode/nemotron-3.5-super-vl-free
+
+freefall-windows --brain ws://127.0.0.1:8765/v1/session --text "Open Notepad and type hello"
+```
+
+Add `--fake` to a first `freefall-windows` run to check the connection with the
+test image and never your screen. `--decider local` keeps the safety check
+offline; the first real run still asks you to accept OpenCode as the hosted
+service that gets your screen.
+
+### Installed or Start-menu Freefall
+
+The MSI bundles its own Python brain, so the installed Start-menu flow gets
+this provider only after rebuilding the MSI from this code. The provider adds
+no Python packages; the build needs Rust/MSVC and WiX 5:
+
+```powershell
+pwsh clients/windows/packaging/build-msi.ps1 -HostPython python
+```
+
+To make the installed client pick OpenCode, set the planner and local decider
+in the trusted user config `%USERPROFILE%\.config\freefall\config.toml` (or the
+`FREEFALL_PROVIDER` and `FREEFALL_DECIDER` environment variables):
+
+```toml
+provider = "opencode:opencode/nemotron-3.5-super-vl-free"
+decider = "local"
+opencode_bin = "C:\\Users\\<you>\\AppData\\Roaming\\npm\\opencode.cmd"
+```
+
+The installed client starts its brain with `--only-named-hosted`; a provider
+named in the config or environment is still used, while the safety check stays
+local unless you name a hosted `decider`. The brain inherits the shell's PATH,
+so a user PATH entry that finds the OpenCode npm shim works too; `opencode_bin`
+avoids any PATH question. Until the MSI is rebuilt, use the source brain above
+with `freefall-windows --brain`.
+
 If every build script fails on Windows with `LNK1104: cannot open file
 ...build_script_build-*.exe`, the checkout path is too long: files under
 `clients\target` add about 130 characters, and the linker cannot open paths
